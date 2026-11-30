@@ -106,16 +106,54 @@ class MainActivity : AppCompatActivity() {
         settings.setSupportZoom(true)
         settings.builtInZoomControls = false
         settings.displayZoomControls = false
+        settings.offscreenPreRaster = true
 
-        // User-Agent شبیه کروم واقعی (مهم برای لاگین)
-        settings.userAgentString = "Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
+        // User-Agent قوی شبیه کروم دسکتاپ/موبایل
+        settings.userAgentString = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
 
-        // کوکی‌ها
         val cookieManager = CookieManager.getInstance()
         cookieManager.setAcceptCookie(true)
         cookieManager.setAcceptThirdPartyCookies(webView, true)
 
-        webView.webViewClient = createWebViewClient()
+        webView.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+                val url = request?.url?.toString() ?: return false
+                view?.loadUrl(url)
+                return true
+            }
+
+            override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                progressBar.visibility = View.VISIBLE
+                progressBar.progress = 0
+                updateBackButton()
+            }
+
+            override fun onPageFinished(view: WebView?, url: String?) {
+                progressBar.visibility = View.GONE
+                updateBackButton()
+                CookieManager.getInstance().flush()
+
+                // تزریق جاوااسکریپت برای دور زدن تشخیص WebView
+                injectAntiDetection(view)
+            }
+
+            override fun onReceivedError(
+                view: WebView?,
+                request: WebResourceRequest?,
+                error: WebResourceError?
+            ) {
+                if (request?.isForMainFrame == true) {
+                    Toast.makeText(this@MainActivity, "خطا در بارگذاری", Toast.LENGTH_SHORT).show()
+                }
+            }
+
+            override fun shouldInterceptRequest(
+                view: WebView?,
+                request: WebResourceRequest?
+            ): WebResourceResponse? {
+                return super.shouldInterceptRequest(view, request)
+            }
+        }
 
         webView.webChromeClient = object : WebChromeClient() {
             override fun onProgressChanged(view: WebView?, newProgress: Int) {
@@ -160,7 +198,7 @@ class MainActivity : AppCompatActivity() {
                 s.domStorageEnabled = true
                 s.setSupportMultipleWindows(true)
                 s.javaScriptCanOpenWindowsAutomatically = true
-                s.userAgentString = settings.userAgentString
+                s.userAgentString = webView.settings.userAgentString
 
                 CookieManager.getInstance().setAcceptThirdPartyCookies(newWebView, true)
 
@@ -173,6 +211,10 @@ class MainActivity : AppCompatActivity() {
                             return true
                         }
                         return false
+                    }
+
+                    override fun onPageFinished(view: WebView?, url: String?) {
+                        injectAntiDetection(view)
                     }
                 }
 
@@ -201,35 +243,27 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun createWebViewClient() = object : WebViewClient() {
-        override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
-            val url = request?.url?.toString() ?: return false
-            view?.loadUrl(url)
-            return true
-        }
+    private fun injectAntiDetection(view: WebView?) {
+        val js = """
+            (function() {
+                // پنهان کردن نشانه‌های WebView
+                Object.defineProperty(navigator, 'webdriver', { get: () => undefined });
+                window.chrome = { runtime: {} };
+                Object.defineProperty(navigator, 'plugins', { get: () => [1, 2, 3, 4, 5] });
+                Object.defineProperty(navigator, 'languages', { get: () => ['en-US', 'en', 'fa'] });
+                
+                // برای فرم لاگین
+                const originalFetch = window.fetch;
+                window.fetch = function() {
+                    return originalFetch.apply(this, arguments).catch(function(err) {
+                        console.log('fetch error', err);
+                        throw err;
+                    });
+                };
+            })();
+        """.trimIndent()
 
-        override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
-            progressBar.visibility = View.VISIBLE
-            progressBar.progress = 0
-            updateBackButton()
-        }
-
-        override fun onPageFinished(view: WebView?, url: String?) {
-            progressBar.visibility = View.GONE
-            updateBackButton()
-            // ذخیره کوکی‌ها
-            CookieManager.getInstance().flush()
-        }
-
-        override fun onReceivedError(
-            view: WebView?,
-            request: WebResourceRequest?,
-            error: WebResourceError?
-        ) {
-            if (request?.isForMainFrame == true) {
-                Toast.makeText(this@MainActivity, "خطا در بارگذاری", Toast.LENGTH_SHORT).show()
-            }
-        }
+        view?.evaluateJavascript(js, null)
     }
 
     private fun closePopup() {
