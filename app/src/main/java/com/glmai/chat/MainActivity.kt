@@ -7,8 +7,10 @@ import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Bundle
 import android.view.View
+import android.view.ViewGroup
 import android.view.WindowManager
 import android.webkit.*
+import android.widget.FrameLayout
 import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.ProgressBar
@@ -27,9 +29,11 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnBack: ImageButton
     private lateinit var btnRefresh: ImageButton
     private lateinit var btnFullscreen: ImageButton
+    private lateinit var rootLayout: ViewGroup
 
     private var isFullscreen = false
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
+    private var popupWebView: WebView? = null
 
     private val fileChooserLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -56,7 +60,6 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // حالت تاریک سیستم
         WindowCompat.setDecorFitsSystemWindows(window, true)
         window.statusBarColor = 0xFF121218.toInt()
         window.navigationBarColor = 0xFF0B0B0F.toInt()
@@ -69,6 +72,7 @@ class MainActivity : AppCompatActivity() {
 
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
+        rootLayout = findViewById(android.R.id.content)
         webView = findViewById(R.id.webView)
         progressBar = findViewById(R.id.progressBar)
         header = findViewById(R.id.header)
@@ -104,34 +108,7 @@ class MainActivity : AppCompatActivity() {
         CookieManager.getInstance().setAcceptCookie(true)
         CookieManager.getInstance().setAcceptThirdPartyCookies(webView, true)
 
-        webView.webViewClient = object : WebViewClient() {
-            override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
-                val url = request?.url?.toString() ?: return false
-                view?.loadUrl(url)
-                return true
-            }
-
-            override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
-                progressBar.visibility = View.VISIBLE
-                progressBar.progress = 0
-                updateBackButton()
-            }
-
-            override fun onPageFinished(view: WebView?, url: String?) {
-                progressBar.visibility = View.GONE
-                updateBackButton()
-            }
-
-            override fun onReceivedError(
-                view: WebView?,
-                request: WebResourceRequest?,
-                error: WebResourceError?
-            ) {
-                if (request?.isForMainFrame == true) {
-                    Toast.makeText(this@MainActivity, "خطا در بارگذاری", Toast.LENGTH_SHORT).show()
-                }
-            }
-        }
+        webView.webViewClient = createWebViewClient()
 
         webView.webChromeClient = object : WebChromeClient() {
             override fun onProgressChanged(view: WebView?, newProgress: Int) {
@@ -161,7 +138,110 @@ class MainActivity : AppCompatActivity() {
                 }
                 return true
             }
+
+            // پشتیبانی از پنجره جدید (برای OAuth مثل GitHub)
+            override fun onCreateWindow(
+                view: WebView?,
+                isDialog: Boolean,
+                isUserGesture: Boolean,
+                resultMsg: android.os.Message?
+            ): Boolean {
+                val newWebView = WebView(this@MainActivity)
+                popupWebView = newWebView
+
+                val settings = newWebView.settings
+                settings.javaScriptEnabled = true
+                settings.domStorageEnabled = true
+                settings.setSupportMultipleWindows(true)
+                settings.javaScriptCanOpenWindowsAutomatically = true
+                settings.userAgentString = settings.userAgentString.replace("; wv", "")
+
+                CookieManager.getInstance().setAcceptThirdPartyCookies(newWebView, true)
+
+                newWebView.webViewClient = object : WebViewClient() {
+                    override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+                        val url = request?.url?.toString() ?: return false
+
+                        // وقتی authorization تمام شد و به chat.z.ai برگشت
+                        if (url.contains("chat.z.ai") || url.contains("z.ai")) {
+                            // بستن popup و رفرش صفحه اصلی
+                            closePopup()
+                            webView.reload()
+                            return true
+                        }
+                        return false
+                    }
+
+                    override fun onPageFinished(view: WebView?, url: String?) {
+                        super.onPageFinished(view, url)
+                        // اگر به صفحه موفقیت یا callback رسید
+                        if (url != null && (url.contains("callback") || url.contains("oauth") || url.contains("authorized"))) {
+                            // کمی صبر و بعد بستن
+                        }
+                    }
+                }
+
+                newWebView.webChromeClient = object : WebChromeClient() {
+                    override fun onCloseWindow(window: WebView?) {
+                        closePopup()
+                    }
+                }
+
+                // اضافه کردن popup به صفحه
+                val params = FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT
+                )
+                (rootLayout as? ViewGroup)?.addView(newWebView, params)
+
+                val transport = resultMsg?.obj as? WebView.WebViewTransport
+                transport?.webView = newWebView
+                resultMsg?.sendToTarget()
+
+                return true
+            }
+
+            override fun onCloseWindow(window: WebView?) {
+                closePopup()
+            }
         }
+    }
+
+    private fun createWebViewClient() = object : WebViewClient() {
+        override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+            val url = request?.url?.toString() ?: return false
+            view?.loadUrl(url)
+            return true
+        }
+
+        override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+            progressBar.visibility = View.VISIBLE
+            progressBar.progress = 0
+            updateBackButton()
+        }
+
+        override fun onPageFinished(view: WebView?, url: String?) {
+            progressBar.visibility = View.GONE
+            updateBackButton()
+        }
+
+        override fun onReceivedError(
+            view: WebView?,
+            request: WebResourceRequest?,
+            error: WebResourceError?
+        ) {
+            if (request?.isForMainFrame == true) {
+                Toast.makeText(this@MainActivity, "خطا در بارگذاری", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    private fun closePopup() {
+        popupWebView?.let {
+            (it.parent as? ViewGroup)?.removeView(it)
+            it.destroy()
+        }
+        popupWebView = null
     }
 
     private fun setupButtons() {
@@ -186,7 +266,11 @@ class MainActivity : AppCompatActivity() {
         }
 
         btnBack.setOnClickListener {
-            if (webView.canGoBack()) webView.goBack()
+            if (popupWebView != null) {
+                closePopup()
+            } else if (webView.canGoBack()) {
+                webView.goBack()
+            }
         }
 
         btnFullscreen.setOnClickListener {
@@ -201,7 +285,6 @@ class MainActivity : AppCompatActivity() {
         if (isFullscreen) {
             WindowCompat.setDecorFitsSystemWindows(window, false)
             window.addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
-            Toast.makeText(this, "حالت تمام‌صفحه", Toast.LENGTH_SHORT).show()
         } else {
             WindowCompat.setDecorFitsSystemWindows(window, true)
             window.clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
@@ -209,14 +292,21 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun updateBackButton() {
-        btnBack.visibility = if (webView.canGoBack()) View.VISIBLE else View.GONE
+        btnBack.visibility = if (webView.canGoBack() || popupWebView != null) View.VISIBLE else View.GONE
     }
 
     override fun onBackPressed() {
         when {
+            popupWebView != null -> closePopup()
             isFullscreen -> toggleFullscreen()
             webView.canGoBack() -> webView.goBack()
             else -> super.onBackPressed()
         }
+    }
+
+    override fun onDestroy() {
+        closePopup()
+        webView.destroy()
+        super.onDestroy()
     }
 }
