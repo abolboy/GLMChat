@@ -48,8 +48,8 @@ android {
         applicationId = "com.glmai.chat"
         minSdk = 26 
         targetSdk = 36  
-        versionCode = 3
-        versionName = "1.2"
+        versionCode = 4
+        versionName = "1.3"
         
         vectorDrawables { 
             useSupportLibrary = true
@@ -66,8 +66,13 @@ android {
             if (hasValidSigningProps) {
                 signingConfig = signingConfigs.getByName("release")
             }
-            isMinifyEnabled = true
+            isMinifyEnabled = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+        }
+        debug {
+            if (hasValidSigningProps) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
     }
 
