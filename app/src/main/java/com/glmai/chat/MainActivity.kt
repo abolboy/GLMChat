@@ -1,12 +1,19 @@
 package com.glmai.chat
 
 import android.annotation.SuppressLint
+import android.app.Activity
+import android.content.Intent
 import android.graphics.Bitmap
+import android.net.Uri
 import android.os.Bundle
 import android.view.View
+import android.view.WindowManager
 import android.webkit.*
 import android.widget.ImageButton
 import android.widget.ProgressBar
+import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 
 class MainActivity : AppCompatActivity() {
@@ -16,10 +23,36 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnBack: ImageButton
     private lateinit var btnRefresh: ImageButton
 
+    private var filePathCallback: ValueCallback<Array<Uri>>? = null
+
+    private val fileChooserLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (filePathCallback == null) return@registerForActivityResult
+
+        val results: Array<Uri>? = if (result.resultCode == Activity.RESULT_OK && result.data != null) {
+            val data = result.data
+            when {
+                data?.clipData != null -> {
+                    val count = data.clipData!!.itemCount
+                    Array(count) { i -> data.clipData!!.getItemAt(i).uri }
+                }
+                data?.data != null -> arrayOf(data.data!!)
+                else -> null
+            }
+        } else null
+
+        filePathCallback?.onReceiveValue(results)
+        filePathCallback = null
+    }
+
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
+
+        // نگه داشتن صفحه روشن
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
         webView = findViewById(R.id.webView)
         progressBar = findViewById(R.id.progressBar)
@@ -45,8 +78,8 @@ class MainActivity : AppCompatActivity() {
         settings.mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
         settings.cacheMode = WebSettings.LOAD_DEFAULT
         settings.userAgentString = settings.userAgentString.replace("; wv", "")
-        settings.setSupportMultipleWindows(false)
-        settings.javaScriptCanOpenWindowsAutomatically = false
+        settings.setSupportMultipleWindows(true)
+        settings.javaScriptCanOpenWindowsAutomatically = true
         settings.loadsImagesAutomatically = true
         settings.useWideViewPort = true
         settings.loadWithOverviewMode = true
@@ -57,6 +90,7 @@ class MainActivity : AppCompatActivity() {
         webView.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                 val url = request?.url?.toString() ?: return false
+                // همه چیز را داخل اپ نگه می‌داریم
                 view?.loadUrl(url)
                 return true
             }
@@ -71,6 +105,16 @@ class MainActivity : AppCompatActivity() {
                 progressBar.visibility = View.GONE
                 updateBackButton()
             }
+
+            override fun onReceivedError(
+                view: WebView?,
+                request: WebResourceRequest?,
+                error: WebResourceError?
+            ) {
+                if (request?.isForMainFrame == true) {
+                    Toast.makeText(this@MainActivity, "خطا در بارگذاری صفحه", Toast.LENGTH_SHORT).show()
+                }
+            }
         }
 
         webView.webChromeClient = object : WebChromeClient() {
@@ -78,12 +122,53 @@ class MainActivity : AppCompatActivity() {
                 progressBar.progress = newProgress
                 progressBar.visibility = if (newProgress == 100) View.GONE else View.VISIBLE
             }
+
+            // پشتیبانی کامل از آپلود عکس و فایل
+            override fun onShowFileChooser(
+                webView: WebView?,
+                filePathCallback: ValueCallback<Array<Uri>>?,
+                fileChooserParams: FileChooserParams?
+            ): Boolean {
+                this@MainActivity.filePathCallback?.onReceiveValue(null)
+                this@MainActivity.filePathCallback = filePathCallback
+
+                val intent = fileChooserParams?.createIntent() ?: Intent(Intent.ACTION_GET_CONTENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = "*/*"
+                    putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+                }
+
+                try {
+                    fileChooserLauncher.launch(intent)
+                } catch (e: Exception) {
+                    this@MainActivity.filePathCallback = null
+                    return false
+                }
+                return true
+            }
         }
     }
 
     private fun setupButtons() {
         btnRefresh.setOnClickListener {
             webView.reload()
+        }
+
+        // نگه داشتن طولانی برای پاک کردن کش
+        btnRefresh.setOnLongClickListener {
+            AlertDialog.Builder(this)
+                .setTitle("پاک کردن کش")
+                .setMessage("آیا می‌خواهید کش و داده‌های سایت پاک شود؟")
+                .setPositiveButton("بله") { _, _ ->
+                    webView.clearCache(true)
+                    webView.clearHistory()
+                    CookieManager.getInstance().removeAllCookies(null)
+                    webView.loadUrl("https://chat.z.ai")
+                    Toast.makeText(this, "کش پاک شد", Toast.LENGTH_SHORT).show()
+                }
+                .setNegativeButton("خیر", null)
+                .show()
+            true
         }
 
         btnBack.setOnClickListener {
