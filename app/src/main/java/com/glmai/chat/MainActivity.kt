@@ -98,15 +98,22 @@ class MainActivity : AppCompatActivity() {
         settings.mediaPlaybackRequiresUserGesture = false
         settings.mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
         settings.cacheMode = WebSettings.LOAD_DEFAULT
-        settings.userAgentString = settings.userAgentString.replace("; wv", "")
         settings.setSupportMultipleWindows(true)
         settings.javaScriptCanOpenWindowsAutomatically = true
         settings.loadsImagesAutomatically = true
         settings.useWideViewPort = true
         settings.loadWithOverviewMode = true
+        settings.setSupportZoom(true)
+        settings.builtInZoomControls = false
+        settings.displayZoomControls = false
 
-        CookieManager.getInstance().setAcceptCookie(true)
-        CookieManager.getInstance().setAcceptThirdPartyCookies(webView, true)
+        // User-Agent شبیه کروم واقعی (مهم برای لاگین)
+        settings.userAgentString = "Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
+
+        // کوکی‌ها
+        val cookieManager = CookieManager.getInstance()
+        cookieManager.setAcceptCookie(true)
+        cookieManager.setAcceptThirdPartyCookies(webView, true)
 
         webView.webViewClient = createWebViewClient()
 
@@ -139,7 +146,6 @@ class MainActivity : AppCompatActivity() {
                 return true
             }
 
-            // پشتیبانی از پنجره جدید (برای OAuth مثل GitHub)
             override fun onCreateWindow(
                 view: WebView?,
                 isDialog: Boolean,
@@ -149,35 +155,24 @@ class MainActivity : AppCompatActivity() {
                 val newWebView = WebView(this@MainActivity)
                 popupWebView = newWebView
 
-                val settings = newWebView.settings
-                settings.javaScriptEnabled = true
-                settings.domStorageEnabled = true
-                settings.setSupportMultipleWindows(true)
-                settings.javaScriptCanOpenWindowsAutomatically = true
-                settings.userAgentString = settings.userAgentString.replace("; wv", "")
+                val s = newWebView.settings
+                s.javaScriptEnabled = true
+                s.domStorageEnabled = true
+                s.setSupportMultipleWindows(true)
+                s.javaScriptCanOpenWindowsAutomatically = true
+                s.userAgentString = settings.userAgentString
 
                 CookieManager.getInstance().setAcceptThirdPartyCookies(newWebView, true)
 
                 newWebView.webViewClient = object : WebViewClient() {
                     override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                         val url = request?.url?.toString() ?: return false
-
-                        // وقتی authorization تمام شد و به chat.z.ai برگشت
                         if (url.contains("chat.z.ai") || url.contains("z.ai")) {
-                            // بستن popup و رفرش صفحه اصلی
                             closePopup()
                             webView.reload()
                             return true
                         }
                         return false
-                    }
-
-                    override fun onPageFinished(view: WebView?, url: String?) {
-                        super.onPageFinished(view, url)
-                        // اگر به صفحه موفقیت یا callback رسید
-                        if (url != null && (url.contains("callback") || url.contains("oauth") || url.contains("authorized"))) {
-                            // کمی صبر و بعد بستن
-                        }
                     }
                 }
 
@@ -187,7 +182,6 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
 
-                // اضافه کردن popup به صفحه
                 val params = FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.MATCH_PARENT
@@ -223,6 +217,8 @@ class MainActivity : AppCompatActivity() {
         override fun onPageFinished(view: WebView?, url: String?) {
             progressBar.visibility = View.GONE
             updateBackButton()
+            // ذخیره کوکی‌ها
+            CookieManager.getInstance().flush()
         }
 
         override fun onReceivedError(
@@ -257,6 +253,7 @@ class MainActivity : AppCompatActivity() {
                     webView.clearCache(true)
                     webView.clearHistory()
                     CookieManager.getInstance().removeAllCookies(null)
+                    CookieManager.getInstance().flush()
                     webView.loadUrl("https://chat.z.ai")
                     Toast.makeText(this, "کش پاک شد", Toast.LENGTH_SHORT).show()
                 }
