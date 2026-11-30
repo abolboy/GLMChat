@@ -3,59 +3,79 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"
-    android:background="#0F0F0F">
+    android:background="#0B0B0F">
 
+    <!-- هدر حرفه‌ای -->
     <LinearLayout
+        android:id="@+id/header"
         android:layout_width="match_parent"
         android:layout_height="56dp"
-        android:background="#1A1A1A"
+        android:background="#121218"
         android:gravity="center_vertical"
-        android:paddingStart="16dp"
-        android:paddingEnd="8dp"
-        android:elevation="4dp">
+        android:paddingStart="14dp"
+        android:paddingEnd="6dp"
+        android:elevation="6dp">
 
         <TextView
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:text="GLM Assistant"
-            android:textColor="#FFFFFF"
-            android:textSize="18sp"
-            android:textStyle="bold" />
+            android:textColor="#F0F0F5"
+            android:textSize="17sp"
+            android:textStyle="bold"
+            android:letterSpacing="0.02" />
+
+        <ImageButton
+            android:id="@+id/btnFullscreen"
+            android:layout_width="42dp"
+            android:layout_height="42dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:src="@android:drawable/ic_menu_crop"
+            android:contentDescription="Fullscreen"
+            android:tint="#A0A0B0"
+            android:padding="9dp" />
 
         <ImageButton
             android:id="@+id/btnRefresh"
-            android:layout_width="40dp"
-            android:layout_height="40dp"
+            android:layout_width="42dp"
+            android:layout_height="42dp"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:src="@android:drawable/ic_menu_rotate"
             android:contentDescription="Refresh"
-            android:tint="#AAAAAA" />
+            android:tint="#A0A0B0"
+            android:padding="9dp" />
 
         <ImageButton
             android:id="@+id/btnBack"
-            android:layout_width="40dp"
-            android:layout_height="40dp"
+            android:layout_width="42dp"
+            android:layout_height="42dp"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:src="@android:drawable/ic_menu_revert"
             android:contentDescription="Back"
-            android:tint="#AAAAAA"
+            android:tint="#A0A0B0"
+            android:padding="9dp"
             android:visibility="gone" />
     </LinearLayout>
 
-    <WebView
-        android:id="@+id/webView"
-        android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1" />
-
+    <!-- نوار پیشرفت باریک و مدرن -->
     <ProgressBar
         android:id="@+id/progressBar"
         style="?android:attr/progressBarStyleHorizontal"
         android:layout_width="match_parent"
-        android:layout_height="3dp"
+        android:layout_height="2dp"
         android:max="100"
         android:progress="0"
+        android:progressTint="#6C5CE7"
+        android:progressBackgroundTint="#1E1E28"
         android:visibility="gone" />
+
+    <!-- WebView -->
+    <WebView
+        android:id="@+id/webView"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:background="#0B0B0F" />
 
 </LinearLayout>

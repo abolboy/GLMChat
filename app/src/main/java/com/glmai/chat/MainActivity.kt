@@ -10,19 +10,25 @@ import android.view.View
 import android.view.WindowManager
 import android.webkit.*
 import android.widget.ImageButton
+import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsControllerCompat
 
 class MainActivity : AppCompatActivity() {
 
     private lateinit var webView: WebView
     private lateinit var progressBar: ProgressBar
+    private lateinit var header: LinearLayout
     private lateinit var btnBack: ImageButton
     private lateinit var btnRefresh: ImageButton
+    private lateinit var btnFullscreen: ImageButton
 
+    private var isFullscreen = false
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
 
     private val fileChooserLauncher = registerForActivityResult(
@@ -49,15 +55,26 @@ class MainActivity : AppCompatActivity() {
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        // حالت تاریک سیستم
+        WindowCompat.setDecorFitsSystemWindows(window, true)
+        window.statusBarColor = 0xFF121218.toInt()
+        window.navigationBarColor = 0xFF0B0B0F.toInt()
+
+        val controller = WindowInsetsControllerCompat(window, window.decorView)
+        controller.isAppearanceLightStatusBars = false
+        controller.isAppearanceLightNavigationBars = false
+
         setContentView(R.layout.activity_main)
 
-        // نگه داشتن صفحه روشن
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
         webView = findViewById(R.id.webView)
         progressBar = findViewById(R.id.progressBar)
+        header = findViewById(R.id.header)
         btnBack = findViewById(R.id.btnBack)
         btnRefresh = findViewById(R.id.btnRefresh)
+        btnFullscreen = findViewById(R.id.btnFullscreen)
 
         setupWebView()
         setupButtons()
@@ -90,7 +107,6 @@ class MainActivity : AppCompatActivity() {
         webView.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                 val url = request?.url?.toString() ?: return false
-                // همه چیز را داخل اپ نگه می‌داریم
                 view?.loadUrl(url)
                 return true
             }
@@ -112,7 +128,7 @@ class MainActivity : AppCompatActivity() {
                 error: WebResourceError?
             ) {
                 if (request?.isForMainFrame == true) {
-                    Toast.makeText(this@MainActivity, "خطا در بارگذاری صفحه", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this@MainActivity, "خطا در بارگذاری", Toast.LENGTH_SHORT).show()
                 }
             }
         }
@@ -120,10 +136,9 @@ class MainActivity : AppCompatActivity() {
         webView.webChromeClient = object : WebChromeClient() {
             override fun onProgressChanged(view: WebView?, newProgress: Int) {
                 progressBar.progress = newProgress
-                progressBar.visibility = if (newProgress == 100) View.GONE else View.VISIBLE
+                progressBar.visibility = if (newProgress >= 100) View.GONE else View.VISIBLE
             }
 
-            // پشتیبانی کامل از آپلود عکس و فایل
             override fun onShowFileChooser(
                 webView: WebView?,
                 filePathCallback: ValueCallback<Array<Uri>>?,
@@ -154,11 +169,10 @@ class MainActivity : AppCompatActivity() {
             webView.reload()
         }
 
-        // نگه داشتن طولانی برای پاک کردن کش
         btnRefresh.setOnLongClickListener {
             AlertDialog.Builder(this)
                 .setTitle("پاک کردن کش")
-                .setMessage("آیا می‌خواهید کش و داده‌های سایت پاک شود؟")
+                .setMessage("کش و کوکی‌های سایت پاک شود؟")
                 .setPositiveButton("بله") { _, _ ->
                     webView.clearCache(true)
                     webView.clearHistory()
@@ -172,9 +186,25 @@ class MainActivity : AppCompatActivity() {
         }
 
         btnBack.setOnClickListener {
-            if (webView.canGoBack()) {
-                webView.goBack()
-            }
+            if (webView.canGoBack()) webView.goBack()
+        }
+
+        btnFullscreen.setOnClickListener {
+            toggleFullscreen()
+        }
+    }
+
+    private fun toggleFullscreen() {
+        isFullscreen = !isFullscreen
+        header.visibility = if (isFullscreen) View.GONE else View.VISIBLE
+
+        if (isFullscreen) {
+            WindowCompat.setDecorFitsSystemWindows(window, false)
+            window.addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
+            Toast.makeText(this, "حالت تمام‌صفحه", Toast.LENGTH_SHORT).show()
+        } else {
+            WindowCompat.setDecorFitsSystemWindows(window, true)
+            window.clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
         }
     }
 
@@ -183,10 +213,10 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onBackPressed() {
-        if (webView.canGoBack()) {
-            webView.goBack()
-        } else {
-            super.onBackPressed()
+        when {
+            isFullscreen -> toggleFullscreen()
+            webView.canGoBack() -> webView.goBack()
+            else -> super.onBackPressed()
         }
     }
 }
